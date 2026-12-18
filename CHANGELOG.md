@@ -6,6 +6,12 @@ All notable changes to Wayfork are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Windows tray menu leak.** Wayfork rebuilt the tray menu whenever a latency in it
+  changed, and each rebuild left the old submenus in memory until Windows ran out of
+  desktop heap. The menu is now built only when you open it.
+
 ## [0.11.1] — 2026-11-16
 
 Windows installer fixes for issue #6. Windows-only pre-release for installation

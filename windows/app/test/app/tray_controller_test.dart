@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wayfork/app/model/app_alert.dart';
 import 'package:wayfork/app/services/tray_controller.dart';
 import 'package:wayfork/app/services/tray_icons.dart';
+import 'package:wayfork/app/services/tray_menu.dart';
 import 'package:wayfork/app/services/window_controller.dart';
 import 'package:wayfork/app/ui/app_actions.dart';
 import 'package:wayfork/app/ui/app_navigation.dart';
@@ -48,6 +51,13 @@ final class TrayHarness {
     await controller.start();
   }
 
+  /// Right-clicks the icon and waits for the menu to pop.
+  Future<void> openMenu() async {
+    final before = backend.popUps;
+    backend.requestMenu();
+    await waitFor(() => backend.popUps == before + 1, what: 'the context menu');
+  }
+
   Future<void> dispose() async {
     await controller.dispose();
     await actions.dispose();
@@ -56,7 +66,7 @@ final class TrayHarness {
 }
 
 void main() {
-  test('start publishes the icon, the tooltip and the menu once', () async {
+  test('start publishes the icon and the tooltip once', () async {
     final app = Harness();
     app.service.status = RuntimeStatus.stopped;
     await app.start();
@@ -66,13 +76,65 @@ void main() {
 
     expect(harness.backend.icon, 'assets/tray/dark/off.ico');
     expect(harness.backend.toolTip, startsWith('Wayfork — Off'));
-    expect(harness.backend.menus, hasLength(1));
 
     // Nothing changed: nothing is pushed again.
     await harness.controller.refresh();
     expect(harness.backend.icons, hasLength(1));
     expect(harness.backend.toolTips, hasLength(1));
+  });
+
+  test('the native menu is built on request, not on model changes', () async {
+    final app = Harness();
+    app.service.status = RuntimeStatus.stopped;
+    await app.start();
+    final harness = TrayHarness(app);
+    addTearDown(harness.dispose);
+    await harness.start();
+
+    await app.model.turnOn();
+    await waitFor(
+      () => harness.backend.icon == 'assets/tray/dark/on.ico',
+      what: 'the on icon',
+    );
+    expect(harness.backend.menus, isEmpty);
+
+    await harness.openMenu();
     expect(harness.backend.menus, hasLength(1));
+    expect(
+      harness.backend.menu.whereType<TrayMenuItem>().first.label,
+      'Wayfork is On',
+    );
+
+    // Nothing changed: the same native menu pops again.
+    await harness.openMenu();
+    expect(harness.backend.menus, hasLength(1));
+  });
+
+  test('an open menu is not rebuilt', () async {
+    final app = Harness();
+    app.service.status = RuntimeStatus.stopped;
+    await app.start();
+    final harness = TrayHarness(app);
+    addTearDown(harness.dispose);
+    await harness.start();
+    final open = harness.backend.menuOpen = Completer<void>();
+    await harness.openMenu();
+
+    await app.model.turnOn();
+    await waitFor(
+      () => harness.backend.icon == 'assets/tray/dark/on.ico',
+      what: 'the on icon',
+    );
+    harness.backend.requestMenu();
+    await app.settle();
+    expect(harness.backend.popUps, 1);
+    expect(harness.backend.menus, hasLength(1));
+
+    harness.backend.menuOpen = null;
+    open.complete();
+    await app.settle();
+    await harness.openMenu();
+    expect(harness.backend.menus, hasLength(2));
   });
 
   test('the icon follows the model and the taskbar theme', () async {
@@ -150,6 +212,7 @@ void main() {
     await harness.start();
     await harness.window.hide();
 
+    await harness.openMenu();
     harness.backend.click('open');
     await waitFor(() => harness.windowBackend.visible, what: 'Open Wayfork');
 
@@ -206,6 +269,7 @@ void main() {
     await harness.start();
     await harness.window.hide();
 
+    await harness.openMenu();
     harness.backend.click('repair');
     await waitFor(
       () => harness.navigator.page == AppPage.general,
@@ -243,7 +307,7 @@ void main() {
     harness.backend.iconFailure = null;
     await harness.controller.refresh();
     expect(harness.backend.icon, 'assets/tray/dark/off.ico');
-    expect(harness.backend.menus, hasLength(1));
+    expect(harness.backend.toolTips, hasLength(1));
   });
 
   test('dispose takes the icon down', () async {
