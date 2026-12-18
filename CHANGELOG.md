@@ -6,6 +6,8 @@ All notable changes to Wayfork are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.13.4] — 2026-12-18
+
 ### Fixed
 
 - **Windows tray menu leak.** Wayfork rebuilt the tray menu whenever a latency in it
